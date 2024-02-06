@@ -35,4 +35,4 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-/public/demo-video.mp4
+# /public/demo-video.mp4
