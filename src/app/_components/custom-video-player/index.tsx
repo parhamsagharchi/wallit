@@ -3,20 +3,17 @@
 import { useEffect, useRef, useReducer, FC, useCallback, useMemo } from "react";
 import { State } from "@/types/components/custom-video-player";
 import { reducer } from "@/app/_components/custom-video-player/reducer";
+import { convertTimeToSeconds } from "@/utils/convert-time-to-seconds";
+import { formatTime } from "@/utils/format-time";
 
 const initialState: State = {
   isFullscreen: false,
-  isPlaying: false,
+  isPlaying: true,
   volume: 0.5,
   currentTime: "00:00",
   comments: [],
   showCommentInput: false,
   commentInput: "",
-};
-
-const convertTimeToSeconds = (time: string): number => {
-  const [hours, minutes, seconds] = time.split(":").map(Number);
-  return hours * 3600 + minutes * 60 + seconds;
 };
 
 const CustomVideoPlayer: FC = () => {
@@ -29,24 +26,9 @@ const CustomVideoPlayer: FC = () => {
   const progressBarRef = useRef<HTMLDivElement>(null);
   const volumeSliderRef = useRef<HTMLInputElement>(null);
 
-  const formatTime = useCallback((time: number): string => {
-    const seconds = Math.floor(time % 60)
-      .toString()
-      .padStart(2, "0");
-
-    const minutes = Math.floor((time / 60) % 60)
-      .toString()
-      .padStart(2, "0");
-
-    const hours = Math.floor(time / 3600)
-      .toString()
-      .padStart(2, "0");
-
-    return `${hours}:${minutes}:${seconds}`;
-  }, []);
-
   const updateTime = useCallback(() => {
     const video = videoRef.current;
+
     if (video) {
       const currentTime = formatTime(video.currentTime);
       dispatch({ type: "UPDATE_CURRENT_TIME", currentTime });
@@ -63,17 +45,20 @@ const CustomVideoPlayer: FC = () => {
   }, [updateTime]);
 
   const handleFullScreenToggle = useCallback(() => {
-    dispatch({ type: "TOGGLE_FULLSCREEN" });
     if (document.fullscreenElement) document.exitFullscreen();
     else containerRef.current?.requestFullscreen();
+
+    dispatch({ type: "TOGGLE_FULLSCREEN" });
   }, []);
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
+
     if (video?.paused) video?.play();
     else video?.pause();
-    dispatch({ type: "TOGGLE_PLAY" });
-  }, []);
+
+    dispatch({ type: "TOGGLE_PLAY", isPlaying: video?.paused ? true : false });
+  }, [state?.isPlaying]);
 
   const handleTimelineMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
@@ -82,6 +67,7 @@ const CustomVideoPlayer: FC = () => {
       const offsetX = e.nativeEvent.offsetX;
       const percent = (offsetX / timelineWidth!) * (video?.duration || 0);
       const progressTime = videoTimelineRef.current?.querySelector("span");
+
       if (progressTime) {
         progressTime.style.left = `${offsetX}px`;
         progressTime.innerText = formatTime(percent);
@@ -94,7 +80,9 @@ const CustomVideoPlayer: FC = () => {
     (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
       const video = videoRef.current;
       const timelineWidth = videoTimelineRef.current?.clientWidth;
+
       progressBarRef.current!.style.width = `${e.nativeEvent.offsetX}px`;
+
       if (video !== null) {
         video.currentTime =
           ((e.nativeEvent.offsetX || 0) / timelineWidth!) *
@@ -108,42 +96,57 @@ const CustomVideoPlayer: FC = () => {
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const video = videoRef.current;
       const volume = parseFloat(e.target.value);
+
       if (video !== null) video.volume = volume;
+
       dispatch({ type: "SET_VOLUME", volume });
     },
-    []
+    [state?.volume]
   );
 
   const handleVolumeClick = useCallback(() => {
     const video = videoRef.current;
     let volumeValue;
+
     if (state.volume === 0) volumeValue = 0.5;
     else volumeValue = 0;
+
     if (video !== null) video.volume = volumeValue;
+
     dispatch({ type: "SET_VOLUME", volume: volumeValue });
-  }, []);
+  }, [state?.volume]);
 
   const currentTime = useMemo(() => currentTimeRef.current, [state]);
 
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      dispatch({ type: "UPDATE_COMMENT_INPUT", value: e.target.value });
+      dispatch({ type: "UPDATE_COMMENT_INPUT", commentInput: e.target.value });
     },
-    []
+    [state?.commentInput]
   );
+
+  const handleShowComment = useCallback(() => {
+    dispatch({
+      type: "TOGGLE_COMMENT_INPUT",
+      showCommentInput: !state.showCommentInput,
+    });
+  }, [state?.showCommentInput]);
 
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter" && state.commentInput.trim() !== "") {
         const video = videoRef.current;
+
         if (video) {
           const currentTime = formatTime(video.currentTime);
+
           dispatch({
             type: "ADD_COMMENT",
             currentTime,
-            text: state.commentInput,
+            text: state?.commentInput,
           });
-          dispatch({ type: "UPDATE_COMMENT_INPUT", value: "" });
+
+          dispatch({ type: "UPDATE_COMMENT_INPUT", commentInput: "" });
         }
       }
     },
@@ -157,6 +160,7 @@ const CustomVideoPlayer: FC = () => {
       const timelineWidth = videoTimelineRef.current?.clientWidth || 0;
       const pixelsPerSecond = timelineWidth / videoDuration;
       const indicatorPosition = commentSeconds * pixelsPerSecond;
+
       return `${indicatorPosition}px`;
     },
     []
@@ -208,19 +212,32 @@ const CustomVideoPlayer: FC = () => {
                 onChange={handleVolumeChange}
               />
               <div className="video-timer">
-                <p className="current-time">{currentTime}</p>
+                <p className="current-time">
+                  {videoRef?.current
+                    ? formatTime(videoRef?.current?.currentTime!)
+                    : "00:00"}
+                </p>
                 <p className="separator"> / </p>
-                <p className="video-duration">00:00</p>
+                <p className="video-duration">
+                  {videoRef?.current
+                    ? formatTime(videoRef?.current?.duration!)
+                    : "00:00"}
+                </p>
               </div>
             </li>
             <li className="options center">
               <button className="play-pause" onClick={togglePlay}>
                 <span className="material-symbols-outlined">
-                  {state.isPlaying ? "pause" : "play_arrow"}
+                  {state.isPlaying ? "play_arrow" : "pause"}
                 </span>
               </button>
             </li>
             <li className="options right">
+              <button className="fullscreen" onClick={handleShowComment}>
+                <span className="material-symbols-outlined">
+                  {state.showCommentInput ? "chat" : "comments_disabled"}
+                </span>
+              </button>
               <button className="fullscreen" onClick={handleFullScreenToggle}>
                 <span className="material-symbols-outlined">fullscreen</span>
               </button>
@@ -231,14 +248,16 @@ const CustomVideoPlayer: FC = () => {
           <source src="demo-video.mp4" type="video/mp4" />
         </video>
       </div>
-      <input
-        className="comment-input"
-        type="text"
-        value={state.commentInput}
-        onChange={handleInputChange}
-        onKeyDown={handleInputKeyDown}
-        placeholder="Add a comment ..."
-      />
+      {state?.showCommentInput && (
+        <input
+          className="comment-input"
+          type="text"
+          value={state.commentInput}
+          onChange={handleInputChange}
+          onKeyDown={handleInputKeyDown}
+          placeholder="Add a comment ..."
+        />
+      )}
     </>
   );
 };
